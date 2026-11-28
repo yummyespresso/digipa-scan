@@ -152,6 +152,8 @@ dialog::backdrop { background: rgba(0,0,0,.5); }
 
 /* Live-Kamera */
 body.live-mode .app-header, body.live-mode .banner { display: none; }
+.banner.umzug { flex-wrap: wrap; background: var(--warn-bg); color: var(--warn); }
+.banner.umzug .btn { flex: none; text-decoration: none; }
 body.live-mode main { max-width: none; padding: 0; }
 .live { position: fixed; inset: 0; background: #000; z-index: 20; overflow: hidden; }
 .live video, .live .live-ov { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }

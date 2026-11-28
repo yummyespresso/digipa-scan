@@ -930,6 +930,12 @@
     let reloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
   }
+  /* Die App ist umgezogen. Unter der alten Adresse einen Hinweis zeigen (Daten bleiben hier, bis man sie löscht). */
+  const NEUE_ADRESSE = "https://digipa-scan.netlify.app/";
+  if (location.hostname.endsWith("github.io")) {
+    const b = $("#banner"); b.hidden = false; b.classList.add("umzug");
+    b.innerHTML = `<span><strong>DigiPA Scan hat eine neue Adresse.</strong> Offene Scans erst hier senden, dann die neue Adresse öffnen, zum Home-Bildschirm hinzufügen und neu koppeln.</span><a class="btn btn-primary btn-sm" href="${NEUE_ADRESSE}">Neue Adresse öffnen</a>`;
+  }
   window.addEventListener("pagehide", stopCam);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopCam(); });
 
