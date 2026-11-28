@@ -582,9 +582,19 @@
   /* Live-Kamera: Blatt erkennen und selbst auslösen (wie ein Scanner)   */
   /* ================================================================== */
   const LIVE = { stream: null, stop: true };
-  function stopLive() { LIVE.stop = true; if (LIVE.stream) LIVE.stream.getTracks().forEach((t) => t.stop()); LIVE.stream = null; }
+  /* Die Kamera bleibt nach dem Verlassen der Live-Ansicht noch 3 Minuten offen (pausiert). So fragt der
+     Browser (vor allem iPhone) nicht bei jeder Seite oder jedem Dokument erneut nach der Kamera-Erlaubnis. */
+  const KEEP_CAM_MS = 3 * 60 * 1000;
+  function stopLive() { LIVE.stop = true; clearTimeout(LIVE.timer); if (LIVE.stream) LIVE.stream.getTracks().forEach((t) => t.stop()); LIVE.stream = null; }
+  function pauseLive() {
+    LIVE.stop = true;
+    if (!LIVE.stream) return;
+    LIVE.stream.getTracks().forEach((t) => { t.enabled = false; });
+    clearTimeout(LIVE.timer); LIVE.timer = setTimeout(stopLive, KEEP_CAM_MS);
+  }
+  const liveTrackOk = () => LIVE.stream && LIVE.stream.getVideoTracks().some((t) => t.readyState === "live");
   async function viewLive() {
-    stopLive();
+    LIVE.stop = true; clearTimeout(LIVE.timer);
     window.scrollTo(0, 0);
     document.body.classList.add("live-mode");
     const auto = (await DB.get("auto")) !== false;
@@ -606,12 +616,13 @@
       </div>`;
     const video = $("#lv"), ov = $("#lo"), hint = $("#lh");
     let autoOn = auto, busyShot = false;
-    const leave = (to) => { stopLive(); document.body.classList.remove("live-mode"); to(); };
+    const leave = (to) => { pauseLive(); document.body.classList.remove("live-mode"); to(); };
     $("#lDone").onclick = () => leave(state.pages.length ? viewPages : viewHome);
     $("#lGal").onclick = () => { leave(viewPages); $("#galInput").value = ""; $("#galInput").click(); };
     $("#lAuto").onclick = async (e) => { autoOn = !autoOn; e.currentTarget.setAttribute("aria-pressed", String(autoOn)); e.currentTarget.textContent = autoOn ? "Automatisch" : "Von Hand"; await DB.set("auto", autoOn); };
     try {
-      LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
+      if (liveTrackOk()) LIVE.stream.getTracks().forEach((t) => { t.enabled = true; });
+      else { stopLive(); LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } } }); }
     } catch (e) {
       document.body.classList.remove("live-mode");
       toast("Kamera lässt sich nicht live öffnen. Die normale Kamera-App wird verwendet.", "alert");
