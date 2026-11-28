@@ -149,3 +149,25 @@ dialog::backdrop { background: rgba(0,0,0,.5); }
 .ui-icon { width: 22px; height: 22px; }
 .hero { text-align: center; padding: .5rem 0 1rem; }
 .hero img { width: 72px; height: 72px; }
+
+/* Live-Kamera */
+body.live-mode .app-header, body.live-mode .banner { display: none; }
+body.live-mode main { max-width: none; padding: 0; }
+.live { position: fixed; inset: 0; background: #000; z-index: 20; overflow: hidden; }
+.live video, .live .live-ov { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.live-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.live-flash.on { animation: flash .35s ease-out; }
+@keyframes flash { from { opacity: .8; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .live-flash.on { animation: none; } }
+.live-top { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 12px; right: 12px; display: flex; gap: 8px; }
+.live-chip { font: inherit; font-weight: 700; font-size: .9375rem; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: rgba(0,0,0,.55); color: #fff; }
+.live-chip[aria-pressed=true] { background: #FFCC00; color: #000; }
+.live-hint { position: absolute; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 118px); text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.9); margin: 0; }
+.live-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 24px calc(env(safe-area-inset-bottom) + 18px); display: flex; align-items: center; justify-content: space-between; background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+.live-side { width: 56px; height: 56px; border-radius: 12px; border: 2px solid #fff; background: rgba(0,0,0,.4); color: #fff; display: grid; place-items: center; position: relative; overflow: visible; padding: 0; }
+.live-side svg { width: 26px; height: 26px; }
+.live-done img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.live-done b { position: absolute; top: -8px; right: -8px; background: #FFCC00; color: #000; border-radius: 999px; min-width: 24px; height: 24px; display: grid; place-items: center; font-size: .8125rem; }
+.live-shutter { width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; background: transparent; padding: 5px; }
+.live-shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; }
+.live-shutter:active span { background: #FFCC00; }

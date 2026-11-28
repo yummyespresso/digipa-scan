@@ -219,19 +219,26 @@
     $("#menuBtn").hidden = false;
     const k = state.kopplung;
     const alter = Math.floor((Date.now() - Date.parse(k.gekoppelt)) / 864e5);
-    const ausgang = (await DB.ausgang()).sort((a, b) => b.created.localeCompare(a.created));
+    const alt7 = (x) => x.gesendet && Date.now() - Date.parse(x.gesendet) > 7 * 864e5;
+    const alle = (await DB.ausgang()).sort((a, b) => b.created.localeCompare(a.created));
+    for (const x of alle.filter(alt7)) await DB.delAusgang(x.id);
+    const ausgang = alle.filter((x) => !alt7(x));
+    const offen = ausgang.filter((x) => !x.gesendet), gesendet = ausgang.filter((x) => x.gesendet);
     app.innerHTML = `
       ${state.pages.length ? `<div class="notice info">${icon("info")}<div><strong>Angefangener Scan</strong><p>${state.pages.length} Seite${state.pages.length === 1 ? "" : "n"}. <a href="#" id="resume">Weiter scannen</a></p></div></div>` : ""}
       <section class="panel">
         <h1>Dokument scannen</h1>
         <p class="muted">Seiten fotografieren, Akte wählen, verschlüsselt in den Ordner <strong>eingang</strong> legen. In DigiPA übernehmen Sie den Scan dann mit einem Klick.</p>
-        <button class="btn btn-primary btn-block" id="newScan" type="button">${icon("camera")}Neuen Scan starten</button>
+        <button class="btn ${offen.length ? "btn-secondary" : "btn-primary"} btn-block" id="newScan" type="button">${icon("camera")}Neuen Scan starten</button>
       </section>
-      ${ausgang.length ? `<section class="panel"><h2>Noch nicht bestätigt</h2>
-        <p class="muted">Diese Scans sind verschlüsselt auf dem Handy. Löschen Sie sie, sobald sie in OneDrive liegen.</p>
-        <ul class="list">${ausgang.map((x) => `<li><div><span class="t">${esc(x.info)}</span><span class="muted">${esc(fmtDateTime(x.created))} · ${Math.round(x.blob.size / 1024)} KB</span></div>
-          <div class="btn-row" style="flex:none"><button class="btn btn-secondary btn-sm" data-share="${esc(x.id)}" type="button" aria-label="Erneut teilen">${icon("share")}</button>
-          <button class="btn btn-text btn-sm" data-del="${esc(x.id)}" type="button" aria-label="Löschen">${icon("trash")}</button></div></li>`).join("")}</ul></section>` : ""}
+      ${offen.length ? `<section class="panel"><h2>Bereit zum Senden (${offen.length})</h2>
+        <ul class="list">${offen.map((x) => `<li><div><span class="t">${esc(x.info)}</span><span class="muted">${esc(fmtDateTime(x.created))}</span></div>
+          <button class="btn btn-text btn-sm" data-del="${esc(x.id)}" type="button" aria-label="Verwerfen" style="flex:none">${icon("trash")}</button></li>`).join("")}</ul>
+        <button class="btn btn-primary btn-block" id="sendAll" type="button" style="margin-top:.5rem">${icon("share")}${offen.length === 1 ? "Senden" : `Alle ${offen.length} senden`}</button></section>` : ""}
+      ${gesendet.length ? `<section class="panel"><h2>Zuletzt gesendet</h2>
+        <p class="muted">Bleiben 7 Tage verschlüsselt auf dem Handy, falls etwas nicht angekommen ist.</p>
+        <ul class="list">${gesendet.map((x) => `<li><div><span class="t">${esc(x.info)}</span><span class="muted">gesendet ${esc(fmtDateTime(x.gesendet))}</span></div>
+          <button class="btn btn-text btn-sm" data-share="${esc(x.id)}" type="button" style="flex:none">${icon("share")}Nochmal</button></li>`).join("")}</ul></section>` : ""}
       <section class="panel">
         <h2>Kopplung</h2>
         <dl class="kv"><dt>Mitarbeiter</dt><dd>${k.liste.length}</dd><dt>Stand</dt><dd>${esc(fmtDate(k.t))}${k.by ? ", von " + esc(k.by) : ""}</dd><dt>Gescannt von</dt><dd>${esc(state.von || "noch nicht eingetragen")}</dd></dl>
@@ -240,14 +247,15 @@
         <button class="btn btn-text btn-sm" id="setVon" type="button">Name ändern</button></div>
       </section>
       <p class="muted" style="text-align:center">DigiPA Scan ${esc(VERSION)} · <a href="#" id="about">Datenschutz und Hilfe</a></p>`;
-    $("#newScan").onclick = () => { state.pages = []; state.person = null; state.name = ""; state.kategorie = ""; viewPages(); };
+    $("#newScan").onclick = () => { state.pages = []; state.person = null; state.name = ""; state.kategorie = ""; viewLive(); };
     if ($("#resume")) $("#resume").onclick = (e) => { e.preventDefault(); viewPages(); };
     $("#repair").onclick = () => viewPair();
     $("#setVon").onclick = () => askVon();
     $("#about").onclick = (e) => { e.preventDefault(); viewAbout(); };
-    $$("[data-share]").forEach((b) => b.onclick = async () => { const x = ausgang.find((y) => y.id === b.dataset.share); await shareFile(x); });
+    $$("[data-share]").forEach((b) => b.onclick = async () => { const x = ausgang.find((y) => y.id === b.dataset.share); if (await sendItems([x])) viewHome(); });
+    if ($("#sendAll")) $("#sendAll").onclick = async () => { if (await sendItems(offen)) viewHome(); };
     $$("[data-del]").forEach((b) => b.onclick = async () => {
-      if (await dialog({ title: "Scan löschen?", body: "<p>Nur löschen, wenn die Datei schon im Ordner „eingang“ liegt. Sonst ist der Scan weg.</p>", confirm: "Löschen" }) !== "ok") return;
+      if (await dialog({ title: "Scan verwerfen?", body: "<p>Der Scan wurde noch nicht gesendet und ist danach weg.</p>", confirm: "Verwerfen" }) !== "ok") return;
       await DB.delAusgang(b.dataset.del); viewHome();
     });
   }
@@ -265,9 +273,9 @@
       <h3>Wohin gehen die Daten?</h3>
       <p>Nirgendwohin außer dorthin, wo Sie die Datei teilen. Die App läuft komplett auf dem Handy und sendet nichts an einen Server.</p>
       <h3>So kommt der Scan in DigiPA</h3>
-      <ol class="steps"><li><span>Nach dem Scannen „In OneDrive speichern“ antippen und die OneDrive- oder Teams-App wählen.</span></li>
-      <li><span>Den DigiPA-Datenordner öffnen, dann den Ordner <strong>eingang</strong>, und dort hochladen.</span></li>
-      <li><span>In DigiPA am PC auf <strong>Eingang</strong> klicken und den Scan übernehmen.</span></li></ol>
+      <p>Nach dem Scannen „Jetzt senden“ tippen (oder auf der Startseite „Alle senden“):</p>
+      ${ablageHilfe()}
+      <p>In DigiPA am PC auf <strong>Eingang</strong> klicken und den Scan übernehmen.</p>
       <h3>Handy verloren oder abgegeben?</h3>
       <p>Ein Admin erneuert in DigiPA unter Einstellungen › Scan-App den Schlüssel. Danach nimmt DigiPA keine neuen Scans dieses Handys mehr an. Mit „Kopplung entfernen“ im Menü löschen Sie alles aus der App.</p>
       <button class="btn btn-secondary btn-block" id="aboutBack" type="button">${icon("back")}Zurück</button></section>`;
@@ -289,7 +297,7 @@
       if (v === "pair") viewPair();
       if (v === "about") viewAbout();
       if (v === "unpair") {
-        if (await dialog({ title: "Kopplung entfernen?", body: "<p>Mitarbeiterliste, Name und alle noch nicht bestätigten Scans werden von diesem Handy gelöscht.</p>", confirm: "Alles löschen", danger: true }) !== "ok") return;
+        if (await dialog({ title: "Kopplung entfernen?", body: "<p>Mitarbeiterliste, Name und alle Scans auf dem Handy werden von diesem Handy gelöscht.</p>", confirm: "Alles löschen", danger: true }) !== "ok") return;
         await DB.clear(); state.kopplung = null; state.von = ""; state.pages = []; viewPair();
       }
     };
@@ -312,17 +320,26 @@
     if (bmp.close) bmp.close();
     return c;
   }
-  /** Papier im Bild suchen: helle, größte zusammenhängende Fläche (Otsu), Ecken über x+y / x−y. */
-  function detectCorners(src) {
-    const W = src.width, H = src.height;
-    const s = 256 / Math.max(W, H), w = Math.max(8, Math.round(W * s)), h = Math.max(8, Math.round(H * s));
-    const c = document.createElement("canvas"); c.width = w; c.height = h;
+  /** Papier im Bild suchen: helle, größte zusammenhängende Fläche (Otsu), Ecken über x+y / x−y.
+   *  Liefert {quad, ok, fill, area} in Koordinaten von src. ok = sieht nach einem Blatt aus. */
+  let detCanvas = null;
+  function findQuad(src, size = 256) {
+    const W = src.width || src.videoWidth, H = src.height || src.videoHeight;
+    const s = size / Math.max(W, H), w = Math.max(8, Math.round(W * s)), h = Math.max(8, Math.round(H * s));
+    if (!detCanvas) detCanvas = document.createElement("canvas");
+    const c = detCanvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, w, h);
-    const d = g.getImageData(0, 0, w, h).data, n = w * h, gray = new Uint8Array(n), hist = new Uint32Array(256);
-    for (let i = 0; i < n; i++) { const v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; gray[i] = v; hist[v]++; }
+    const d = g.getImageData(0, 0, w, h).data, n = w * h, raw = new Uint8Array(n), gray = new Uint8Array(n), hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) raw[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+    // 3x3 weichzeichnen, damit Schrift das Blatt nicht zerreißt
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let t = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; t += raw[yy * w + xx]; k++; } }
+      const v = (t / k) | 0; gray[y * w + x] = v; hist[v]++;
+    }
     let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
-    let sB = 0, wB = 0, best = 0, thr = 128;
-    for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; thr = t; } }
+    let sB = 0, wB = 0, best = 0, thr = 128, mBg = 0, mFg = 0;
+    for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; thr = t; mBg = mB; mFg = mF; } }
     const lab = new Int32Array(n).fill(-1); let bestLab = -1, bestSize = 0;
     const stack = new Int32Array(n);
     for (let i = 0; i < n; i++) {
@@ -335,8 +352,7 @@
         if (y < h - 1 && lab[p + w] === -1 && gray[p + w] > thr) { lab[p + w] = i; stack[sp++] = p + w; } }
       if (size > bestSize) { bestSize = size; bestLab = i; }
     }
-    const ratio = bestSize / n;
-    if (bestLab < 0 || ratio < 0.12 || ratio > 0.97) return defaultCorners(W, H);
+    if (bestLab < 0) return { ok: false };
     let tl = [0, 0, Infinity], tr = [0, 0, -Infinity], br = [0, 0, -Infinity], bl = [0, 0, Infinity];
     for (let p = 0; p < n; p++) {
       if (lab[p] !== bestLab) continue;
@@ -344,8 +360,18 @@
       if (x + y < tl[2]) tl = [x, y, x + y]; if (x + y > br[2]) br = [x, y, x + y];
       if (x - y > tr[2]) tr = [x, y, x - y]; if (x - y < bl[2]) bl = [x, y, x - y];
     }
+    const qs = [tl, tr, br, bl].map((q) => [q[0] + 0.5, q[1] + 0.5]);
+    const qa = Math.abs(qs.reduce((a2, p, i) => { const q = qs[(i + 1) % 4]; return a2 + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    const fill = bestSize / Math.max(1, qa), area = bestSize / n, contrast = mFg - mBg;
+    // Seitenlängen: keine entarteten Vierecke
+    const sides = qs.map((p, i) => dist(p, qs[(i + 1) % 4])), minSide = Math.min(...sides) / Math.max(w, h);
+    const ok = area > 0.12 && area < 0.96 && fill > 0.86 && fill < 1.12 && minSide > 0.15 && contrast > 35;
     const k = 1 / s;
-    return [tl, tr, br, bl].map((q) => [Math.min(W, Math.max(0, (q[0] + 0.5) * k)), Math.min(H, Math.max(0, (q[1] + 0.5) * k))]);
+    return { ok, fill, area, quad: qs.map((q) => [Math.min(W, Math.max(0, q[0] * k)), Math.min(H, Math.max(0, q[1] * k))]) };
+  }
+  function detectCorners(src) {
+    const r = findQuad(src);
+    return r.quad && (r.ok || (r.area > 0.12 && r.area < 0.97)) ? r.quad : defaultCorners(src.width, src.height);
   }
   const defaultCorners = (W, H) => { const m = 0.04; return [[W * m, H * m], [W * (1 - m), H * m], [W * (1 - m), H * (1 - m)], [W * m, H * (1 - m)]]; };
   const fullCorners = (W, H) => [[0, 0], [W, 0], [W, H], [0, H]];
@@ -434,14 +460,16 @@
           ${state.pages.map((p, i) => `<button class="page" type="button" data-i="${i}" aria-label="Seite ${i + 1} bearbeiten"><img src="${p.thumb}" alt=""><span class="no">${i + 1}</span></button>`).join("")}
           <button class="page add" type="button" id="addCam">${icon("camera")}Seite fotografieren</button>
           <button class="page add" type="button" id="addGal">${icon("image")}Aus Galerie</button>
+          <button class="page add" type="button" id="addApp">${icon("camera")}Kamera-App</button>
         </div>
       </section>
       <div class="sticky-actions">
         <button class="btn btn-text" id="pgCancel" type="button">Abbrechen</button>
         <button class="btn btn-primary" id="pgNext" type="button" ${n ? "" : "disabled"}>Weiter zur Akte</button>
       </div>`;
-    $("#addCam").onclick = () => { $("#camInput").value = ""; $("#camInput").click(); };
+    $("#addCam").onclick = () => viewLive();
     $("#addGal").onclick = () => { $("#galInput").value = ""; $("#galInput").click(); };
+    $("#addApp").onclick = () => { $("#camInput").value = ""; $("#camInput").click(); };
     $$(".page[data-i]").forEach((b) => b.onclick = () => viewEdit(+b.dataset.i));
     $("#pgCancel").onclick = async () => {
       if (n && await dialog({ title: "Scan verwerfen?", body: `<p>${n} Seite${n === 1 ? "" : "n"} gehen verloren.</p>`, confirm: "Verwerfen" }) !== "ok") return;
@@ -546,9 +574,119 @@
     $("#del").onclick = () => { state.pages.splice(i, 1); viewPages(); };
     const commit = async () => { pg.corners = corners.map((p) => p.slice()); await renderPage(pg); };
     $("#ok").onclick = async () => { await commit(); viewPages(); };
-    if ($("#more")) $("#more").onclick = async () => { await commit(); $("#camInput").value = ""; $("#camInput").click(); };
+    if ($("#more")) $("#more").onclick = async () => { await commit(); viewLive(); };
     if ($("#back")) $("#back").onclick = () => viewPages();
   }
+
+  /* ================================================================== */
+  /* Live-Kamera: Blatt erkennen und selbst auslösen (wie ein Scanner)   */
+  /* ================================================================== */
+  const LIVE = { stream: null, stop: true };
+  function stopLive() { LIVE.stop = true; if (LIVE.stream) LIVE.stream.getTracks().forEach((t) => t.stop()); LIVE.stream = null; }
+  async function viewLive() {
+    stopLive();
+    window.scrollTo(0, 0);
+    document.body.classList.add("live-mode");
+    const auto = (await DB.get("auto")) !== false;
+    app.innerHTML = `
+      <div class="live" id="live">
+        <video id="lv" playsinline muted autoplay></video>
+        <svg class="live-ov" id="lo" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="live-flash" id="lf"></div>
+        <div class="live-top">
+          <button class="live-chip" id="lAuto" type="button" aria-pressed="${auto}">${auto ? "Automatisch" : "Von Hand"}</button>
+          <button class="live-chip" id="lTorch" type="button" aria-pressed="false" hidden>Licht</button>
+        </div>
+        <p class="live-hint" id="lh" aria-live="polite">Kamera wird gestartet …</p>
+        <div class="live-bar">
+          <button class="live-side" id="lGal" type="button" aria-label="Aus Galerie">${icon("image")}</button>
+          <button class="live-shutter" id="lShot" type="button" aria-label="Foto aufnehmen"><span></span></button>
+          <button class="live-side live-done" id="lDone" type="button" aria-label="Fertig">${state.pages.length ? `<img src="${state.pages[state.pages.length - 1].thumb}" alt=""><b>${state.pages.length}</b>` : icon("check")}</button>
+        </div>
+      </div>`;
+    const video = $("#lv"), ov = $("#lo"), hint = $("#lh");
+    let autoOn = auto, busyShot = false;
+    const leave = (to) => { stopLive(); document.body.classList.remove("live-mode"); to(); };
+    $("#lDone").onclick = () => leave(state.pages.length ? viewPages : viewHome);
+    $("#lGal").onclick = () => { leave(viewPages); $("#galInput").value = ""; $("#galInput").click(); };
+    $("#lAuto").onclick = async (e) => { autoOn = !autoOn; e.currentTarget.setAttribute("aria-pressed", String(autoOn)); e.currentTarget.textContent = autoOn ? "Automatisch" : "Von Hand"; await DB.set("auto", autoOn); };
+    try {
+      LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
+    } catch (e) {
+      document.body.classList.remove("live-mode");
+      toast("Kamera lässt sich nicht live öffnen. Die normale Kamera-App wird verwendet.", "alert");
+      viewPages(); $("#camInput").value = ""; $("#camInput").click(); return;
+    }
+    LIVE.stop = false;
+    const track = LIVE.stream.getVideoTracks()[0];
+    try {
+      const cap = track.getCapabilities ? track.getCapabilities() : {};
+      if (cap.focusMode && cap.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+      if (cap.torch) {
+        const tb = $("#lTorch"); tb.hidden = false; let on = false;
+        tb.onclick = () => { on = !on; track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); tb.setAttribute("aria-pressed", String(on)); };
+      }
+    } catch (_) { /* egal */ }
+    video.srcObject = LIVE.stream; await video.play().catch(() => {});
+    await new Promise((r) => { if (video.videoWidth) r(); else video.onloadedmetadata = () => r(); });
+    const VW = video.videoWidth, VH = video.videoHeight;
+    ov.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    const sw = Math.max(VW, VH) / 160;
+    const draw = (q, prog, good) => {
+      if (!q) { ov.innerHTML = ""; return; }
+      const pts = q.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
+      ov.innerHTML = `<polygon points="${pts}" fill="${good ? "rgba(255,204,0,.28)" : "rgba(255,255,255,.12)"}" stroke="${good ? "#FFCC00" : "#FFFFFF"}" stroke-width="${sw * (good ? 1.6 : 1)}" stroke-linejoin="round"/>` +
+        (prog > 0 ? `<polygon points="${pts}" fill="none" stroke="#D40511" stroke-width="${sw * 1.6}" pathLength="100" stroke-dasharray="${(prog * 100).toFixed(1)} 100"/>` : "");
+    };
+    let hist = [], stableSince = 0, armed = true, lostSince = 0, lastQuad = null;
+    const HOLD_MS = 1100;
+    async function shoot(quad) {
+      if (busyShot) return; busyShot = true;
+      const c = document.createElement("canvas"); c.width = VW; c.height = VH; c.getContext("2d").drawImage(video, 0, 0, VW, VH);
+      const fl = $("#lf"); fl.classList.remove("on"); void fl.offsetWidth; fl.classList.add("on");
+      if (navigator.vibrate) navigator.vibrate(40);
+      let src = c;
+      const sc = Math.min(1, MAX_SRC / Math.max(VW, VH));
+      if (sc < 1) { src = document.createElement("canvas"); src.width = Math.round(VW * sc); src.height = Math.round(VH * sc); src.getContext("2d").drawImage(c, 0, 0, src.width, src.height); }
+      const q = quad ? quad.map((p) => [p[0] * sc, p[1] * sc]) : detectCorners(src);
+      const pg = { src, corners: q, rot: 0, filter: state.lastFilter || "dokument" };
+      await renderPage(pg);
+      state.pages.push(pg);
+      $("#lDone").innerHTML = `<img src="${pg.thumb}" alt=""><b>${state.pages.length}</b>`;
+      hint.textContent = `Seite ${state.pages.length} aufgenommen. Nächste Seite hinlegen.`;
+      armed = false; hist = []; stableSince = 0; busyShot = false;
+    }
+    $("#lShot").onclick = () => shoot(lastQuad);
+    const loop = () => {
+      if (LIVE.stop) return;
+      if (!busyShot && video.readyState >= 2) {
+        const r = findQuad(video, 240), now = performance.now();
+        if (r.ok) {
+          lostSince = 0;
+          hist.push({ t: now, q: r.quad }); hist = hist.filter((x) => now - x.t < HOLD_MS + 400);
+          const move = hist.length > 1 ? Math.max(...hist.map((x) => Math.max(...x.q.map((p, i) => dist(p, r.quad[i]))))) / Math.max(VW, VH) : 1;
+          const still = move < 0.025 && hist.length >= 4;
+          if (!still) stableSince = now; else if (!stableSince) stableSince = now;
+          // Neu scharf schalten, wenn ein anderes Blatt daliegt
+          if (!armed && lastQuad && Math.max(...r.quad.map((p, i) => dist(p, lastQuad[i]))) / Math.max(VW, VH) > 0.12) armed = true;
+          lastQuad = r.quad;
+          const prog = autoOn && armed && still ? Math.min(1, (now - hist[0].t) / HOLD_MS) : 0;
+          draw(r.quad, prog, true);
+          hint.textContent = !autoOn ? "Blatt erkannt. Auslöser drücken." : !armed ? "Aufgenommen. Nächstes Blatt hinlegen oder „Fertig“." : still ? "Ruhig halten …" : "Blatt erkannt. Ruhig halten.";
+          if (autoOn && armed && still && prog >= 1) shoot(r.quad);
+        } else {
+          if (!lostSince) lostSince = now;
+          if (now - lostSince > 600) { armed = true; hist = []; lastQuad = null; }
+          draw(r.quad && r.area > 0.12 ? r.quad : null, 0, false);
+          hint.textContent = state.pages.length ? "Nächste Seite ins Bild halten." : "Blatt ins Bild halten, am besten auf dunklem Untergrund.";
+        }
+      }
+      setTimeout(() => requestAnimationFrame(loop), 90);
+    };
+    loop();
+  }
+  window.addEventListener("pagehide", stopLive);
+  document.addEventListener("visibilitychange", () => { if (document.hidden && !LIVE.stop) { stopLive(); document.body.classList.remove("live-mode"); viewPages(); } });
 
   /* ================================================================== */
   /* Akte, Kategorie, Name                                                */
@@ -713,39 +851,49 @@
     }
   }
 
+  /** Kurze Anleitung zum Ablegen, je nach Handy. */
+  const ablageHilfe = () => isIOS ? `
+      <ol class="steps"><li><span>Im Teilen-Menü <strong>„In Dateien sichern“</strong> wählen.</span></li>
+      <li><span>Beim ersten Mal: <strong>OneDrive</strong> › DigiPA-Datenordner › <strong>eingang</strong>. Danach ist der Ordner schon gewählt.</span></li>
+      <li><span><strong>Sichern</strong> tippen. Fertig.</span></li></ol>` : `
+      <ol class="steps"><li><span>Im Teilen-Menü <strong>OneDrive</strong> wählen.</span></li>
+      <li><span>Ordner wählen: DigiPA-Datenordner › <strong>eingang</strong>, dann <strong>Hochladen</strong> bzw. das Häkchen.</span></li></ol>
+      <p class="muted">Tipp: OneDrive im Teilen-Menü lange drücken und anheften, dann steht es immer vorne.</p>`;
+
   function viewDone(item) {
     window.scrollTo(0, 0);
     app.innerHTML = `
       <section class="panel">
         <div class="notice ok">${icon("lock")}<div><strong>Verschlüsselt und bereit</strong><p>${esc(item.info)}</p></div></div>
-        <h1>Jetzt in den Eingang legen</h1>
-        <ol class="steps">
-          <li><span>„In OneDrive speichern“ antippen und <strong>OneDrive</strong> oder <strong>Teams</strong> wählen.</span></li>
-          <li><span>Zum DigiPA-Datenordner gehen, Ordner <strong>eingang</strong> öffnen, dort hochladen.</span></li>
-          <li><span>Zurück in diese App und bestätigen.</span></li>
-        </ol>
-        <p class="muted">Dateiname: ${esc(item.name)}. Er enthält keine Namen.</p>
         <div class="stack">
-          <button class="btn btn-primary btn-block" id="share" type="button">${icon("share")}In OneDrive speichern</button>
-          <button class="btn btn-text btn-block" id="dl" type="button">${icon("download")}Als Datei speichern</button>
+          <button class="btn btn-primary btn-block" id="send" type="button">${icon("share")}Jetzt senden</button>
+          <button class="btn btn-secondary btn-block" id="more" type="button">${icon("camera")}Noch ein Dokument scannen</button>
         </div>
-      </section>
-      <section class="panel" id="confirmBox" hidden>
-        <h2>Liegt der Scan im Eingang?</h2>
-        <div class="btn-row"><button class="btn btn-secondary" id="yes" type="button">${icon("check")}Ja, vom Handy löschen</button><button class="btn btn-text" id="later" type="button">Später</button></div>
+        <p class="muted" style="margin-top:.75rem">Mehrere Dokumente? Erst alle scannen, dann auf der Startseite mit <strong>Alle senden</strong> in einem Rutsch ablegen.</p>
       </section>`;
-    $("#share").onclick = async () => { if (await shareFile(item)) $("#confirmBox").hidden = false; };
-    $("#dl").onclick = () => { saveBlob(item.blob, item.name); $("#confirmBox").hidden = false; };
-    $("#yes").onclick = async () => { await DB.delAusgang(item.id); toast("Erledigt"); viewHome(); };
-    $("#later").onclick = () => viewHome();
+    $("#send").onclick = async () => { if (await sendItems([item])) viewHome(); };
+    $("#more").onclick = () => { state.pages = []; state.person = null; state.name = ""; viewLive(); };
   }
-  async function shareFile(item) {
-    const file = new File([item.blob], item.name, { type: "application/pdf" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return true; }
+  /** Scans über das Teilen-Menü ablegen. Beim ersten Mal kurze Anleitung. Danach gelten sie als gesendet
+   *  (7 Tage zum erneuten Senden auf dem Handy, dann automatisch entfernt). */
+  async function sendItems(items) {
+    if (!items.length) return false;
+    if (!(await DB.get("hilfeGesehen"))) {
+      const r = await dialog({ title: "So legen Sie Scans ab", body: ablageHilfe() + `<p class="muted">Diese Hilfe steht auch unter „Datenschutz und Hilfe“.</p>`, confirm: "Verstanden, senden", cancel: "Abbrechen" });
+      if (r !== "ok") return false;
+      await DB.set("hilfeGesehen", true);
+    }
+    const files = items.map((x) => new File([x.blob], x.name, { type: "application/pdf" }));
+    let ok = false;
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files }); ok = true; }
       catch (e) { if (e.name === "AbortError") return false; toast("Teilen ging nicht: " + e.message, "alert"); }
-    } else toast("Teilen wird hier nicht unterstützt. Die Datei wird gespeichert.", "info");
-    saveBlob(item.blob, item.name); return true;
+    } else toast("Teilen wird hier nicht unterstützt. Die Dateien werden gespeichert.", "info");
+    if (!ok) { items.forEach((x) => saveBlob(x.blob, x.name)); ok = true; }
+    const now = new Date().toISOString();
+    for (const x of items) await DB.putAusgang({ ...x, gesendet: now });
+    toast(items.length === 1 ? "Gesendet" : `${items.length} Scans gesendet`);
+    return true;
   }
   function saveBlob(blob, name) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
@@ -786,5 +934,5 @@
   })();
 
   // Für Tests
-  window.DigiPAScan = { qrTeil, encryptForDigiPA, buildScanPdf, buildEnvelope, sq2quad, detectCorners };
+  window.DigiPAScan = { qrTeil, encryptForDigiPA, buildScanPdf, buildEnvelope, sq2quad, detectCorners, findQuad };
 })();
