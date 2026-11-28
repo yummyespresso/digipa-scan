@@ -1,0 +1,13 @@
+app.digipa.scan.app-startup-runtime-1.1.1-0 /home/runner/.gradle/caches/transforms-4/49c1c050b356e29dcf341dbf30a76580/transformed/startup-runtime-1.1.1/res
+app.digipa.scan.app-lifecycle-runtime-2.6.2-1 /home/runner/.gradle/caches/transforms-4/91c03094d821fa6efa5f7286946c0c9f/transformed/lifecycle-runtime-2.6.2/res
+app.digipa.scan.app-core-runtime-2.2.0-2 /home/runner/.gradle/caches/transforms-4/a5c8e2c4a40dffd47c483d4b682cfd27/transformed/core-runtime-2.2.0/res
+app.digipa.scan.app-core-1.13.1-3 /home/runner/.gradle/caches/transforms-4/ac7984e53138dab7554599c9a240ce7e/transformed/core-1.13.1/res
+app.digipa.scan.app-annotation-experimental-1.4.0-4 /home/runner/.gradle/caches/transforms-4/bc6b5a887c45e0d6553f5cf94c3fe4e4/transformed/annotation-experimental-1.4.0/res
+app.digipa.scan.app-profileinstaller-1.3.0-5 /home/runner/.gradle/caches/transforms-4/e73d456df62e11d4963660b55392af9d/transformed/profileinstaller-1.3.0/res
+app.digipa.scan.app-pngs-6 /home/runner/work/digipa-scan/digipa-scan/android/app/build/generated/res/pngs/release
+app.digipa.scan.app-resValues-7 /home/runner/work/digipa-scan/digipa-scan/android/app/build/generated/res/resValues/release
+app.digipa.scan.app-packageReleaseResources-8 /home/runner/work/digipa-scan/digipa-scan/android/app/build/intermediates/incremental/release/packageReleaseResources/merged.dir
+app.digipa.scan.app-packageReleaseResources-9 /home/runner/work/digipa-scan/digipa-scan/android/app/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
+app.digipa.scan.app-release-10 /home/runner/work/digipa-scan/digipa-scan/android/app/build/intermediates/merged_res/release/mergeReleaseResources
+app.digipa.scan.app-main-11 /home/runner/work/digipa-scan/digipa-scan/android/app/src/main/res
+app.digipa.scan.app-release-12 /home/runner/work/digipa-scan/digipa-scan/android/app/src/release/res

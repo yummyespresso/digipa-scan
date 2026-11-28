@@ -1,0 +1,26 @@
+[
+    {
+        "merged": "app.digipa.scan.app-release-10:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "app.digipa.scan.app-main-11:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "app.digipa.scan.app-release-10:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "app.digipa.scan.app-main-11:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "app.digipa.scan.app-release-10:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "app.digipa.scan.app-main-11:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "app.digipa.scan.app-release-10:/xml_file_paths.xml.flat",
+        "source": "app.digipa.scan.app-main-11:/xml/file_paths.xml"
+    },
+    {
+        "merged": "app.digipa.scan.app-release-10:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "app.digipa.scan.app-main-11:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "app.digipa.scan.app-release-10:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "app.digipa.scan.app-main-11:/mipmap-xxhdpi/ic_launcher.png"
+    }
+]

@@ -1,0 +1,12 @@
+{
+  "seite": {
+    "url": "https://digipa-scan.netlify.app/",
+    "titel": "DigiPA Scan",
+    "version": "1.2.1",
+    "bruecke": "object",
+    "zurueck": "function",
+    "text": "Willkommen bei DigiPA Scan\n\nMit dieser App fotografieren Sie Dokumente, ordnen sie einer Personalakte zu und schicken sie verschlüsselt an DigiPA.\n\nIn DigiPA am PC: Einstellungen › Scan-App › Handy ko"
+  },
+  "kamera": "ok, Spuren: 1",
+  "teilen": "aufgerufen"
+}

@@ -1,0 +1,7 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+11-28 15:22:31.520  3180  3180 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/app.digipa.scan/cache/WebView/Crashpad: No such file or directory (2)
+11-28 15:22:31.665  3180  3271 W chromium: [WARNING:dns_config_service_posix.cc(341)] Failed to read DnsConfig.
+11-28 15:22:34.001  3180  3180 I chromium: [INFO:CONSOLE(80)] "Refused to execute inline script because it violates the following Content Security Policy directive: "script-src 'self'". Either the 'unsafe-inline' keyword, a hash ('sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='), or a nonce ('nonce-...') is required to enable inline execution.
+11-28 15:22:34.001  3180  3180 I chromium: ", source: about:srcdoc (80)
