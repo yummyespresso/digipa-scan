@@ -935,6 +935,7 @@
     let reloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
   }
+  if (location.hostname.endsWith("netlify.app")) document.body.classList.add("nl-badge");
   /* Die App ist umgezogen. Unter der alten Adresse einen Hinweis zeigen (Daten bleiben hier, bis man sie löscht). */
   const NEUE_ADRESSE = "https://digipa-scan.netlify.app/";
   if (location.hostname.endsWith("github.io")) {
