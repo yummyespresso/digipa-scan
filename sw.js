@@ -1,7 +1,8 @@
 /* DigiPA Scan – Offline-Cache. Bei jeder Änderung CACHE erhöhen. */
 const CACHE = "digipa-scan-1.1.1";
 const FILES = ["./", "index.html", "scan.css", "scan.js", "jsQR.js", "manifest.webmanifest", "icons/signet.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/icon-maskable-512.png"];
-self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));   // am HTTP-Cache vorbei, sonst kommen alte Dateien in den neuen Cache });
+// Beim Installieren am HTTP-Cache vorbei laden, sonst landen alte Dateien im neuen Cache.
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
