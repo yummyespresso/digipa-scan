@@ -896,7 +896,12 @@
     }
     const files = items.map((x) => new File([x.blob], x.name, { type: "application/pdf" }));
     let ok = false;
-    if (navigator.canShare && navigator.canShare({ files })) {
+    if (window.DigiPAAndroid) {
+      // Android-App: Dateien an die App geben, die öffnet das normale Teilen-Menü.
+      const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+      const liste = await Promise.all(items.map(async (x) => ({ name: x.name, b64: await b64(x.blob) })));
+      window.DigiPAAndroid.shareFiles(JSON.stringify(liste)); ok = true;
+    } else if (navigator.canShare && navigator.canShare({ files })) {
       try { await navigator.share({ files }); ok = true; }
       catch (e) { if (e.name === "AbortError") return false; toast("Teilen ging nicht: " + e.message, "alert"); }
     } else toast("Teilen wird hier nicht unterstützt. Die Dateien werden gespeichert.", "info");
@@ -936,6 +941,14 @@
     const b = $("#banner"); b.hidden = false; b.classList.add("umzug");
     b.innerHTML = `<span><strong>DigiPA Scan hat eine neue Adresse.</strong> Offene Scans erst hier senden, dann die neue Adresse öffnen, zum Home-Bildschirm hinzufügen und neu koppeln.</span><a class="btn btn-primary btn-sm" href="${NEUE_ADRESSE}">Neue Adresse öffnen</a>`;
   }
+  /* Zurück-Taste der Android-App: true = in der App erledigt, false = App schließen. */
+  window.digipaBack = () => {
+    const d = $("#dlg"); if (d && d.open) { d.close("cancel"); return true; }
+    if (app.querySelector(".busy")) return true;
+    for (const sel of ["#lDone", "#back", "#aBack", "#errBack", "#aboutBack", "#qrBack", "#pgCancel"]) { const b = $(sel); if (b) { b.click(); return true; } }
+    if ($("#send")) { viewHome(); return true; }
+    return false;
+  };
   window.addEventListener("pagehide", stopCam);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopCam(); });
 
