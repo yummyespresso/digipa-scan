@@ -320,7 +320,9 @@
     if (bmp.close) bmp.close();
     return c;
   }
-  /** Papier im Bild suchen: helle, größte zusammenhängende Fläche (Otsu), Ecken über x+y / x−y.
+  /** Papier im Bild suchen. Das Blatt wird in mehreren Merkmalen gesucht: Helligkeit, „Weiß“ (hell und farblos,
+   *  trennt Papier von hellem Holz) und Farblosigkeit. Je Merkmal: 3x3 weichzeichnen, Otsu-Schwelle, größte
+   *  zusammenhängende Fläche, Ecken über x+y / x−y. Gewählt wird das Merkmal, das Blatt und Tisch am klarsten trennt.
    *  Liefert {quad, ok, fill, area} in Koordinaten von src. ok = sieht nach einem Blatt aus. */
   let detCanvas = null;
   function findQuad(src, size = 256) {
@@ -329,17 +331,44 @@
     if (!detCanvas) detCanvas = document.createElement("canvas");
     const c = detCanvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, w, h);
-    const d = g.getImageData(0, 0, w, h).data, n = w * h, raw = new Uint8Array(n), gray = new Uint8Array(n), hist = new Uint32Array(256);
-    for (let i = 0; i < n; i++) raw[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-    // 3x3 weichzeichnen, damit Schrift das Blatt nicht zerreißt
+    const d = g.getImageData(0, 0, w, h).data, n = w * h;
+    const lum = new Uint8Array(n), weiss = new Uint8Array(n), grau = new Uint8Array(n);
+    // Weißabgleich grob ausgleichen: Kanäle auf den hellen Bereich (oberste 10 %) normieren
+    const hR = new Uint32Array(256), hG = new Uint32Array(256), hB = new Uint32Array(256);
+    for (let i = 0; i < n; i++) { hR[d[i * 4]]++; hG[d[i * 4 + 1]]++; hB[d[i * 4 + 2]]++; }
+    const p90 = (hh) => { let acc = 0; for (let v = 255; v >= 0; v--) { acc += hh[v]; if (acc >= n * 0.1) return Math.max(v, 40); } return 255; };
+    const top = Math.max(p90(hR), p90(hG), p90(hB)), fR = top / p90(hR), fG = top / p90(hG), fB = top / p90(hB);
+    for (let i = 0; i < n; i++) {
+      const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2];
+      lum[i] = (r * 77 + gg * 150 + b * 29) >> 8;
+      const r2 = Math.min(255, r * fR), g2 = Math.min(255, gg * fG), b2 = Math.min(255, b * fB);
+      const mx = Math.max(r2, g2, b2), mn = Math.min(r2, g2, b2);
+      weiss[i] = Math.max(0, mn - (mx - mn));
+      grau[i] = Math.max(0, 255 - 3 * (mx - mn));
+    }
+    let best = null;
+    for (const [name, feat, minC] of [["hell", lum, 35], ["weiss", weiss, 28], ["farblos", grau, 40]]) {
+      const r = segment(feat, w, h, minC); if (!r) continue; r.name = name;
+      if (!best || (r.ok && !best.ok) || (r.ok === best.ok && r.sep > best.sep)) best = r;
+    }
+    if (!best) return { ok: false };
+    const k = 1 / s;
+    return { ok: best.ok, fill: best.fill, area: best.area, merkmal: best.name, quad: best.qs.map((q) => [Math.min(W, Math.max(0, q[0] * k)), Math.min(H, Math.max(0, q[1] * k))]) };
+  }
+  function segment(raw, w, h, minContrast) {
+    const n = w * h, gray = new Uint8Array(n), hist = new Uint32Array(256);
+    // 3x3 weichzeichnen, damit Schrift und Maserung das Blatt nicht zerreißen
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       let t = 0, k = 0;
       for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; t += raw[yy * w + xx]; k++; } }
       const v = (t / k) | 0; gray[y * w + x] = v; hist[v]++;
     }
-    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
-    let sB = 0, wB = 0, best = 0, thr = 128, mBg = 0, mFg = 0;
-    for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; thr = t; mBg = mB; mFg = mF; } }
+    const stufe = (lo) => {
+    let sum = 0, sum2 = 0, cnt = 0; for (let i = lo; i < 256; i++) { sum += i * hist[i]; sum2 += i * i * hist[i]; cnt += hist[i]; }
+    if (cnt < n * 0.15) return null;
+    let sB = 0, wB = 0, bestV = 0, thr = 128, mBg = 0, mFg = 0;
+    for (let t = lo; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = cnt - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > bestV) { bestV = v; thr = t; mBg = mB; mFg = mF; } }
+    const varT = sum2 / cnt - (sum / cnt) ** 2, sep = varT > 0 ? bestV / (cnt * cnt) / varT : 0;
     const lab = new Int32Array(n).fill(-1); let bestLab = -1, bestSize = 0;
     const stack = new Int32Array(n);
     for (let i = 0; i < n; i++) {
@@ -352,7 +381,8 @@
         if (y < h - 1 && lab[p + w] === -1 && gray[p + w] > thr) { lab[p + w] = i; stack[sp++] = p + w; } }
       if (size > bestSize) { bestSize = size; bestLab = i; }
     }
-    if (bestLab < 0) return { ok: false };
+    if (bestLab < 0) return null;
+    const tAkt = thr;
     let tl = [0, 0, Infinity], tr = [0, 0, -Infinity], br = [0, 0, -Infinity], bl = [0, 0, Infinity];
     for (let p = 0; p < n; p++) {
       if (lab[p] !== bestLab) continue;
@@ -365,9 +395,12 @@
     const fill = bestSize / Math.max(1, qa), area = bestSize / n, contrast = mFg - mBg;
     // Seitenlängen: keine entarteten Vierecke
     const sides = qs.map((p, i) => dist(p, qs[(i + 1) % 4])), minSide = Math.min(...sides) / Math.max(w, h);
-    const ok = area > 0.12 && area < 0.96 && fill > 0.86 && fill < 1.12 && minSide > 0.15 && contrast > 35;
-    const k = 1 / s;
-    return { ok, fill, area, quad: qs.map((q) => [Math.min(W, Math.max(0, q[0] * k)), Math.min(H, Math.max(0, q[1] * k))]) };
+    const ok = area > 0.12 && area < 0.96 && fill > 0.86 && fill < 1.12 && minSide > 0.15 && contrast > (lo ? 15 : minContrast);
+    return { ok, fill, area, sep, qs, thr: tAkt };
+    };
+    // Erst normal trennen. Passt das nicht (z. B. dunkle Schrift gegen alles Helle), im hellen Teil noch einmal trennen.
+    const r1 = stufe(0); if (!r1 || r1.ok) return r1;
+    const r2 = stufe(r1.thr + 1); return r2 && r2.ok ? r2 : r1;
   }
   function detectCorners(src) {
     const r = findQuad(src);
@@ -455,7 +488,7 @@
     app.innerHTML = `
       <section class="panel">
         <h1>Seiten</h1>
-        <p class="muted">${n ? `${n} Seite${n === 1 ? "" : "n"}. Antippen zum Bearbeiten.` : "Fotografieren Sie die erste Seite. Legen Sie das Blatt auf einen dunklen Untergrund, dann findet die App die Ränder besser."}</p>
+        <p class="muted">${n ? `${n} Seite${n === 1 ? "" : "n"}. Antippen zum Bearbeiten.` : "Fotografieren Sie die erste Seite. Legen Sie das Blatt flach auf den Tisch. Ein farbiger oder dunkler Untergrund hilft, ein weißer Tisch eher nicht."}</p>
         <div class="pages">
           ${state.pages.map((p, i) => `<button class="page" type="button" data-i="${i}" aria-label="Seite ${i + 1} bearbeiten"><img src="${p.thumb}" alt=""><span class="no">${i + 1}</span></button>`).join("")}
           <button class="page add" type="button" id="addCam">${icon("camera")}Seite fotografieren</button>
@@ -689,7 +722,7 @@
           if (!lostSince) lostSince = now;
           if (now - lostSince > 600) { armed = true; hist = []; lastQuad = null; }
           draw(r.quad && r.area > 0.12 ? r.quad : null, 0, false);
-          hint.textContent = state.pages.length ? "Nächste Seite ins Bild halten." : "Blatt ins Bild halten, am besten auf dunklem Untergrund.";
+          hint.textContent = state.pages.length ? "Nächste Seite ins Bild halten." : "Blatt ganz ins Bild halten.";
         }
       }
       setTimeout(() => requestAnimationFrame(loop), 90);
