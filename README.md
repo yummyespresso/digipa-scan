@@ -1,4 +1,4 @@
-# DigiPA Scan
+# DigiScan
 
 Installierbare Web-App (PWA) zum Scannen von Dokumenten mit dem Diensthandy für die Digitale Personalakte **DigiPA**.
 
