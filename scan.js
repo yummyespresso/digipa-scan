@@ -899,7 +899,8 @@
   const ablageHilfe = () => isIOS ? `
       <ol class="steps"><li><span>Im Teilen-Menü <strong>„In Dateien sichern“</strong> wählen.</span></li>
       <li><span>Beim ersten Mal: <strong>OneDrive</strong> › DigiPA-Datenordner › <strong>eingang</strong>. Danach ist der Ordner schon gewählt.</span></li>
-      <li><span><strong>Sichern</strong> tippen. Fertig.</span></li></ol>` : `
+      <li><span><strong>Sichern</strong> tippen. Fertig.</span></li></ol>
+      <p class="muted">Noch schneller mit einem Kurzbefehl, der immer in „eingang“ speichert: In der App <strong>Kurzbefehle</strong> einen neuen Kurzbefehl anlegen, Aktion <strong>„Datei sichern“</strong> hinzufügen, „Fragen, wo gesichert werden soll“ ausschalten und als Ziel OneDrive › DigiPA-Datenordner › eingang wählen. In den Details „Im Teilen-Menü anzeigen“ einschalten und ihn „DigiPA ablegen“ nennen. Danach im Teilen-Menü einfach „DigiPA ablegen“ tippen.</p>` : `
       <ol class="steps"><li><span>Im Teilen-Menü <strong>OneDrive</strong> wählen.</span></li>
       <li><span>Ordner wählen: DigiPA-Datenordner › <strong>eingang</strong>, dann <strong>Hochladen</strong> bzw. das Häkchen.</span></li></ol>
       <p class="muted">Tipp: OneDrive im Teilen-Menü lange drücken und anheften, dann steht es immer vorne.</p>`;
