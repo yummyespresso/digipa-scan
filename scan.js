@@ -1,4 +1,4 @@
-/* DigiPA Scan – Dokumente mit dem Handy scannen und verschlüsselt an DigiPA übergeben.
+/* DigiScan – Dokumente mit dem Handy scannen und verschlüsselt an DigiPA übergeben.
  *
  * Ablauf
  *  1. Kopplung: DigiPA (Admin) zeigt QR-Codes. Darin: öffentlicher Schlüssel (ECDH P-256),
@@ -87,7 +87,8 @@
     clear() { return Promise.all([this.req("kv", "readwrite", (s) => s.clear()), this.req("ausgang", "readwrite", (s) => s.clear())]); },
   };
 
-  const state = { kopplung: null, von: "", pages: [], person: null, kategorie: "", name: "", fertig: null };
+  const state = { kopplung: null, von: "", pages: [], ziel: "person", person: null, fahrzeug: null, kategorie: "", name: "", fertig: null };
+  const FZ_KATS_START = ["Fahrzeugschein / Zulassung", "Mietvertrag", "Prüfbericht (HU, UVV)", "Werkstatt / Rechnung", "Schaden", "Sonstiges"];
 
   /* ---------------- Base64 ---------------- */
   const b64e = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -119,7 +120,8 @@
     const json = JSON.parse(dec.decode(await inflate(b64urlD(QR.teile.join("")))));
     if (json.f !== "digipa-scan-kopplung" || json.v !== 1 || !json.pub || !json.kid) throw new Error("Unbekanntes Kopplungsformat. Bitte DigiPA aktualisieren.");
     await crypto.subtle.importKey("raw", b64d(json.pub), { name: "ECDH", namedCurve: "P-256" }, false, []);   // prüfen
-    const k = { kid: json.kid, pub: json.pub, t: json.t, by: json.by || "", kat: json.kat || [], liste: (json.p || []).map((x) => ({ pnr: String(x[0]), nachname: x[1] || "", vorname: x[2] || "", aktiv: x[3] !== 0 })), gekoppelt: new Date().toISOString() };
+    const k = { kid: json.kid, pub: json.pub, t: json.t, by: json.by || "", kat: json.kat || [], liste: (json.p || []).map((x) => ({ pnr: String(x[0]), nachname: x[1] || "", vorname: x[2] || "", aktiv: x[3] !== 0 })),
+      fz: Array.isArray(json.fz) ? json.fz.map((x) => ({ id: x[0], kz: x[1] || "", typ: x[2] || "" })) : null, fkat: json.fkat || null, gekoppelt: new Date().toISOString() };
     await DB.set("kopplung", k);
     state.kopplung = k;
     QR.satz = null;
@@ -186,9 +188,9 @@
     app.innerHTML = `
       <section class="panel">
         <div class="hero"><img src="icons/signet.svg" alt=""></div>
-        <h1>${state.kopplung ? "Neu koppeln" : "Willkommen bei DigiPA Scan"}</h1>
+        <h1>${state.kopplung ? "Neu koppeln" : "Willkommen bei DigiScan"}</h1>
         <p>Mit dieser App fotografieren Sie Dokumente, ordnen sie einer Personalakte zu und schicken sie verschlüsselt an DigiPA.</p>
-        ${iosHint ? `<div class="notice warn">${icon("alert")}<div><strong>Bitte zuerst installieren</strong><p>Tippen Sie unten in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffnen Sie DigiPA Scan danach über das neue Symbol und koppeln Sie erst dort. Was Sie hier in Safari koppeln, kennt die installierte App nicht.</p></div></div>` : ""}
+        ${iosHint ? `<div class="notice warn">${icon("alert")}<div><strong>Bitte zuerst installieren</strong><p>Tippen Sie unten in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffnen Sie DigiScan danach über das neue Symbol und koppeln Sie erst dort. Was Sie hier in Safari koppeln, kennt die installierte App nicht.</p></div></div>` : ""}
         <ol class="steps">
           <li><span>In DigiPA am PC: <strong>Einstellungen › Scan-App › Handy koppeln</strong> (nur Admins).</span></li>
           <li><span>Hier auf „QR-Codes scannen“ tippen und die Kamera auf den Bildschirm richten. Bei mehreren QR-Codes wechselt DigiPA sie automatisch.</span></li>
@@ -228,7 +230,7 @@
       ${state.pages.length ? `<div class="notice info">${icon("info")}<div><strong>Angefangener Scan</strong><p>${state.pages.length} Seite${state.pages.length === 1 ? "" : "n"}. <a href="#" id="resume">Weiter scannen</a></p></div></div>` : ""}
       <section class="panel">
         <h1>Dokument scannen</h1>
-        <p class="muted">Seiten fotografieren, Akte wählen, verschlüsselt in den Ordner <strong>eingang</strong> legen. In DigiPA übernehmen Sie den Scan dann mit einem Klick.</p>
+        <p class="muted">Seiten fotografieren, Mitarbeiter oder Fahrzeug wählen, verschlüsselt in den Ordner <strong>eingang</strong> legen. Übernommen wird der Scan dann mit einem Klick in DigiPA (Personalakte) oder DigiFleet (Fahrzeug).</p>
         <button class="btn ${offen.length ? "btn-secondary" : "btn-primary"} btn-block" id="newScan" type="button">${icon("camera")}Neuen Scan starten</button>
       </section>
       ${offen.length ? `<section class="panel"><h2>Bereit zum Senden (${offen.length})</h2>
@@ -241,13 +243,13 @@
           <button class="btn btn-text btn-sm" data-share="${esc(x.id)}" type="button" style="flex:none">${icon("share")}Nochmal</button></li>`).join("")}</ul></section>` : ""}
       <section class="panel">
         <h2>Kopplung</h2>
-        <dl class="kv"><dt>Mitarbeiter</dt><dd>${k.liste.length}</dd><dt>Stand</dt><dd>${esc(fmtDate(k.t))}${k.by ? ", von " + esc(k.by) : ""}</dd><dt>Gescannt von</dt><dd>${esc(state.von || "noch nicht eingetragen")}</dd></dl>
+        <dl class="kv"><dt>Mitarbeiter</dt><dd>${k.liste.length}</dd><dt>Fahrzeuge</dt><dd>${k.fz ? k.fz.length : "noch keine (neu koppeln)"}</dd><dt>Stand</dt><dd>${esc(fmtDate(k.t))}${k.by ? ", von " + esc(k.by) : ""}</dd><dt>Gescannt von</dt><dd>${esc(state.von || "noch nicht eingetragen")}</dd></dl>
         ${alter > 30 ? `<div class="notice warn">${icon("alert")}<p>Die Mitarbeiterliste ist ${alter} Tage alt. Neue Kolleginnen und Kollegen fehlen eventuell. Neu koppeln aktualisiert sie.</p></div>` : ""}
         <div class="btn-row"><button class="btn btn-secondary btn-sm" id="repair" type="button">${icon("qr")}Liste aktualisieren</button>
         <button class="btn btn-text btn-sm" id="setVon" type="button">Name ändern</button></div>
       </section>
-      <p class="muted" style="text-align:center">DigiPA Scan ${esc(VERSION)} · <a href="#" id="about">Datenschutz und Hilfe</a></p>`;
-    $("#newScan").onclick = () => { state.pages = []; state.person = null; state.name = ""; state.kategorie = ""; viewLive(); };
+      <p class="muted" style="text-align:center">DigiScan ${esc(VERSION)} · <a href="#" id="about">Datenschutz und Hilfe</a></p>`;
+    $("#newScan").onclick = () => { state.pages = []; state.person = null; state.fahrzeug = null; state.name = ""; state.kategorie = ""; viewLive(); };
     if ($("#resume")) $("#resume").onclick = (e) => { e.preventDefault(); viewPages(); };
     $("#repair").onclick = () => viewPair();
     $("#setVon").onclick = () => askVon();
@@ -269,13 +271,13 @@
   function viewAbout() {
     app.innerHTML = `<section class="panel"><h1>Datenschutz und Hilfe</h1>
       <h3>Was liegt auf dem Handy?</h3>
-      <p>Die Mitarbeiterliste aus der Kopplung (Personalnummer, Vor- und Nachname) und, bis Sie es löschen, die fertigen Scans. Die Scans sind verschlüsselt. Öffnen kann sie nur DigiPA, auch dieses Handy nicht. Die Fotos selbst werden nicht in der Galerie gespeichert, wenn Sie direkt in der App fotografieren.</p>
+      <p>Die Mitarbeiterliste aus der Kopplung (Personalnummer, Vor- und Nachname), die Fahrzeugliste (Kennzeichen, Typ) und, bis Sie es löschen, die fertigen Scans. Die Scans sind verschlüsselt. Öffnen können sie nur DigiPA und DigiFleet, auch dieses Handy nicht. Die Fotos selbst werden nicht in der Galerie gespeichert, wenn Sie direkt in der App fotografieren.</p>
       <h3>Wohin gehen die Daten?</h3>
       <p>Nirgendwohin außer dorthin, wo Sie die Datei teilen. Die App läuft komplett auf dem Handy und sendet nichts an einen Server.</p>
-      <h3>So kommt der Scan in DigiPA</h3>
+      <h3>So kommt der Scan in DigiPA oder DigiFleet</h3>
       <p>Nach dem Scannen „Jetzt senden“ tippen (oder auf der Startseite „Alle senden“):</p>
       ${ablageHilfe()}
-      <p>In DigiPA am PC auf <strong>Eingang</strong> klicken und den Scan übernehmen.</p>
+      <p>Am PC auf <strong>Eingang</strong> klicken und den Scan übernehmen: Personalakten-Scans in DigiPA, Fahrzeug-Scans in DigiFleet.</p>
       <h3>Handy verloren oder abgegeben?</h3>
       <p>Ein Admin erneuert in DigiPA unter Einstellungen › Scan-App den Schlüssel. Danach nimmt DigiPA keine neuen Scans dieses Handys mehr an. Mit „Kopplung entfernen“ im Menü löschen Sie alles aus der App.</p>
       <button class="btn btn-secondary btn-block" id="aboutBack" type="button">${icon("back")}Zurück</button></section>`;
@@ -736,34 +738,54 @@
   /* Akte, Kategorie, Name                                                */
   /* ================================================================== */
   const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss");
+  const kzNorm = (s) => norm(s).replace(/[^a-z0-9]/g, "");
   function viewAssign() {
     window.scrollTo(0, 0);
-    const k = state.kopplung, kats = k.kat.length ? k.kat : ["Sonstiges"];
+    const k = state.kopplung, fz = state.ziel === "fahrzeug";
+    const kats = fz ? (k.fkat && k.fkat.length ? k.fkat : FZ_KATS_START) : (k.kat.length ? k.kat : ["Sonstiges"]);
     if (!state.kategorie || !kats.includes(state.kategorie)) state.kategorie = kats.includes("Sonstiges") ? "Sonstiges" : kats[kats.length - 1];
     app.innerHTML = `
       <section class="panel">
-        <h1>Zu welcher Akte?</h1>
+        <h1>Wofür ist das Dokument?</h1>
+        <div class="seg" role="tablist" aria-label="Ziel">
+          <button type="button" role="tab" data-ziel="person" aria-selected="${!fz}">Mitarbeiter</button>
+          <button type="button" role="tab" data-ziel="fahrzeug" aria-selected="${fz}">Fahrzeug</button>
+        </div>
         <div id="chosen"></div>
-        <div class="field" id="searchBox"><label for="q">Name oder Personalnummer</label>
-          <input id="q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. Muster oder 12345">
-          <ul class="people" id="ppl" aria-label="Treffer"></ul></div>
+        ${fz && !k.fz ? `<div class="notice warn">${icon("alert")}<p>Diese Kopplung enthält noch keine Fahrzeuge. Bitte in DigiPA unter Einstellungen › Scan-App neu koppeln (DigiPA ab 0.30.0).</p></div>` : `
+        <div class="field" id="searchBox"><label for="q">${fz ? "Kennzeichen" : "Name oder Personalnummer"}</label>
+          <input id="q" type="search" autocomplete="off" autocapitalize="${fz ? "characters" : "off"}" spellcheck="false" placeholder="${fz ? "z. B. BN-DH 123" : "z. B. Muster oder 12345"}">
+          <ul class="people" id="ppl" aria-label="Treffer"></ul></div>`}
       </section>
       <section class="panel">
-        <div class="field"><label for="kat">Kategorie</label><select id="kat">${kats.map((x) => `<option ${x === state.kategorie ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
-        <div class="field"><label for="dn">Dokumentname</label><input id="dn" type="text" value="${esc(state.name)}" placeholder="${esc(defaultName())}"><p class="muted" style="margin-top:4px">Leer lassen für „${esc(defaultName())}“.</p></div>
+        <div class="field"><label for="kat">${fz ? "Art" : "Kategorie"}</label><select id="kat">${kats.map((x) => `<option ${x === state.kategorie ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
+        <div class="field"><label for="dn">Dokumentname</label><input id="dn" type="text" value="${esc(state.name)}" placeholder="${esc(defaultName())}"><p class="muted" style="margin-top:4px" id="dnHint">Leer lassen für „${esc(defaultName())}“.</p></div>
       </section>
       <div class="sticky-actions">
         <button class="btn btn-text" id="aBack" type="button">Zurück</button>
         <button class="btn btn-primary" id="aNext" type="button">${icon("lock")}Verschlüsseln</button>
       </div>`;
+    $$("[data-ziel]").forEach((b) => b.onclick = () => { if (state.ziel !== b.dataset.ziel) { state.ziel = b.dataset.ziel; state.kategorie = ""; DB.set("ziel", state.ziel).catch(() => {}); viewAssign(); } });
     const q = $("#q");
     function showChosen() {
-      const p = state.person;
-      $("#chosen").innerHTML = p ? `<div class="chosen"><div><strong>${esc(p.nachname)}, ${esc(p.vorname)}</strong><span class="muted">Pers.-Nr. ${esc(p.pnr)}${p.aktiv ? "" : " · inaktiv"}</span></div><button class="btn btn-text btn-sm" id="chg" type="button">Ändern</button></div>` : "";
-      $("#searchBox").hidden = !!p;
-      if (p) $("#chg").onclick = () => { state.person = null; showChosen(); q.focus(); };
+      const p = fz ? state.fahrzeug : state.person;
+      $("#chosen").innerHTML = !p ? "" : fz
+        ? `<div class="chosen"><div><strong>${esc(p.kz)}</strong><span class="muted">${esc(p.typ || "Fahrzeug")}</span></div><button class="btn btn-text btn-sm" id="chg" type="button">Ändern</button></div>`
+        : `<div class="chosen"><div><strong>${esc(p.nachname)}, ${esc(p.vorname)}</strong><span class="muted">Pers.-Nr. ${esc(p.pnr)}${p.aktiv ? "" : " · inaktiv"}</span></div><button class="btn btn-text btn-sm" id="chg" type="button">Ändern</button></div>`;
+      if ($("#searchBox")) $("#searchBox").hidden = !!p;
+      if (p) $("#chg").onclick = () => { if (fz) state.fahrzeug = null; else state.person = null; showChosen(); if (q) q.focus(); };
     }
     function list() {
+      if (fz) {
+        const t = kzNorm(q.value);
+        let r = k.fz.slice();
+        if (t) r = r.filter((v) => kzNorm(v.kz).includes(t) || norm(v.typ).includes(norm(q.value)));
+        r = r.slice(0, 60);
+        $("#ppl").innerHTML = r.length ? r.map((v) => `<li><button type="button" data-f="${esc(v.id)}"><span>${esc(v.kz)}</span><span class="pnr">${esc(v.typ)}</span></button></li>`).join("")
+          : `<li style="padding:.75rem" class="muted">Kein Fahrzeug gefunden. Fehlt es, bitte in DigiPA neu koppeln.</li>`;
+        $$("#ppl [data-f]").forEach((b) => b.onclick = () => { state.fahrzeug = k.fz.find((v) => v.id === b.dataset.f); showChosen(); });
+        return;
+      }
       const t = norm(q.value).split(/\s+/).filter(Boolean);
       let r = k.liste;
       if (t.length) r = r.filter((p) => { const h = norm(`${p.nachname} ${p.vorname} ${p.pnr}`); return t.every((x) => h.includes(x)); });
@@ -772,13 +794,13 @@
         : `<li style="padding:.75rem" class="muted">Niemand gefunden. Fehlt die Person, bitte in DigiPA neu koppeln.</li>`;
       $$("#ppl [data-p]").forEach((b) => b.onclick = () => { state.person = k.liste.find((p) => p.pnr === b.dataset.p); showChosen(); });
     }
-    q.addEventListener("input", list);
-    list(); showChosen();
-    $("#kat").onchange = (e) => { state.kategorie = e.target.value; $("#dn").placeholder = defaultName(); };
+    if (q) { q.addEventListener("input", list); list(); }
+    showChosen();
+    $("#kat").onchange = (e) => { state.kategorie = e.target.value; $("#dn").placeholder = defaultName(); $("#dnHint").textContent = `Leer lassen für „${defaultName()}“.`; };
     $("#dn").oninput = (e) => { state.name = e.target.value; };
     $("#aBack").onclick = () => viewPages();
     $("#aNext").onclick = async () => {
-      if (!state.person) { toast("Bitte zuerst die Akte wählen", "alert"); q.focus(); return; }
+      if (fz ? !state.fahrzeug : !state.person) { toast(fz ? "Bitte zuerst das Fahrzeug wählen" : "Bitte zuerst die Akte wählen", "alert"); if (q) q.focus(); return; }
       if (!state.von && !(await askVon())) return;
       viewEncrypt();
     };
@@ -823,16 +845,16 @@
     }
     pw.obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
     pw.obj(2, `<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => k + " 0 R").join(" ")}] >>`);
-    pw.obj(3, `<< /Title ${pdfStr(title)} /Producer (DigiPA Scan ${VERSION}) >>`);
+    pw.obj(3, `<< /Title ${pdfStr(title)} /Producer (DigiScan ${VERSION}) >>`);
     return pw.finish(1, 3);
   }
   /** Hülle: Hinweisseite + Chiffrat in einem eigenen Stream */
   function buildEnvelope(headerLine, ct) {
     const pw = PdfWriter();
     const lines = [
-      ["F2", 20, "Verschlüsselter DigiPA-Scan"],
-      ["F1", 12, "Diese Datei enthält ein verschlüsseltes Dokument für DigiPA."],
-      ["F1", 12, "Sie lässt sich nur in DigiPA öffnen (Eingang)."],
+      ["F2", 20, "Verschlüsselter DigiScan-Scan"],
+      ["F1", 12, "Diese Datei enthält ein verschlüsseltes Dokument für DigiPA oder DigiFleet."],
+      ["F1", 12, "Sie lässt sich nur dort öffnen (Eingang)."],
       ["F1", 12, "Bitte in den Ordner „eingang“ des DigiPA-Datenordners legen."],
     ].map(([f, s, t]) => [f, s, t.replace(/„|“/g, '"')]);
     let y = 760, content = "0 0 0 rg\n";
@@ -847,7 +869,7 @@
     pw.obj(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
     pw.obj(6, `<< /Length ${content.length} >>`, content);
     pw.obj(7, `<< /Type /DigiPAScan /Length ${data.length} >>`, data);
-    pw.obj(8, `<< /Title (DigiPA-Scan, verschluesselt) /Producer (DigiPA Scan ${VERSION}) >>`);
+    pw.obj(8, `<< /Title (DigiScan, verschluesselt) /Producer (DigiScan ${VERSION}) >>`);
     return pw.finish(1, 8);
   }
 
@@ -875,18 +897,19 @@
   async function viewEncrypt() {
     app.innerHTML = `<div class="busy"><div class="spinner"></div><p>PDF wird erstellt und verschlüsselt …</p></div>`;
     try {
-      const p = state.person, name = (state.name || "").trim() || defaultName();
+      const fz = state.ziel === "fahrzeug", p = state.person, v = state.fahrzeug, name = (state.name || "").trim() || defaultName();
       const pdf = new Uint8Array(await (await buildScanPdf(state.pages, name)).arrayBuffer());
       const now = new Date();
-      const meta = { f: "digipa-scan", v: 1, pnr: p.pnr, person: `${p.nachname}, ${p.vorname}`, kategorie: state.kategorie, name, seiten: state.pages.length, erstellt: now.toISOString(), von: state.von, app: VERSION };
+      const basis = { f: "digipa-scan", v: 1, kategorie: state.kategorie, name, seiten: state.pages.length, erstellt: now.toISOString(), von: state.von, app: VERSION };
+      const meta = fz ? { ...basis, ziel: "fahrzeug", fid: v.id, kennzeichen: v.kz, typ: v.typ } : { ...basis, ziel: "person", pnr: p.pnr, person: `${p.nachname}, ${p.vorname}` };
       const { header, ct } = await encryptForDigiPA(state.kopplung.pub, state.kopplung.kid, meta, pdf);
       pdf.fill(0);
       const blob = buildEnvelope(header, ct);
       const rnd = Array.from(crypto.getRandomValues(new Uint8Array(2)), (b) => b.toString(16).padStart(2, "0")).join("");
-      const fname = `DigiPA-Scan_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}_${rnd}.pdf`;
-      const item = { id: fname, name: fname, created: now.toISOString(), blob, info: `${p.nachname}, ${p.vorname} · ${name}` };
+      const fname = `${fz ? "DigiScan-Fz" : "DigiScan-PA"}_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}_${rnd}.pdf`;
+      const item = { id: fname, name: fname, created: now.toISOString(), blob, info: fz ? `${v.kz} · ${name}` : `${p.nachname}, ${p.vorname} · ${name}` };
       await DB.putAusgang(item);
-      state.pages = []; state.person = null; state.name = "";
+      state.pages = []; state.person = null; state.fahrzeug = null; state.name = "";
       viewDone(item);
     } catch (e) {
       console.error(e);
@@ -957,7 +980,7 @@
     navigator.serviceWorker.register("sw.js").then((reg) => {
       const ask = (w) => {
         const b = $("#banner"); b.hidden = false;
-        b.innerHTML = `<span>Neue Version von DigiPA Scan ist da.</span><button class="btn btn-secondary btn-sm" id="upd" type="button">Neu laden</button>`;
+        b.innerHTML = `<span>Neue Version von DigiScan ist da.</span><button class="btn btn-secondary btn-sm" id="upd" type="button">Neu laden</button>`;
         $("#upd").onclick = () => { w.postMessage("skipWaiting"); };
       };
       if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
@@ -974,7 +997,7 @@
   const NEUE_ADRESSE = "https://digipa-scan.netlify.app/";
   if (location.hostname.endsWith("github.io")) {
     const b = $("#banner"); b.hidden = false; b.classList.add("umzug");
-    b.innerHTML = `<span><strong>DigiPA Scan hat eine neue Adresse.</strong> Offene Scans erst hier senden, dann die neue Adresse öffnen, zum Home-Bildschirm hinzufügen und neu koppeln.</span><a class="btn btn-primary btn-sm" href="${NEUE_ADRESSE}">Neue Adresse öffnen</a>`;
+    b.innerHTML = `<span><strong>DigiScan hat eine neue Adresse.</strong> Offene Scans erst hier senden, dann die neue Adresse öffnen, zum Home-Bildschirm hinzufügen und neu koppeln.</span><a class="btn btn-primary btn-sm" href="${NEUE_ADRESSE}">Neue Adresse öffnen</a>`;
   }
   /* Zurück-Taste der Android-App: true = in der App erledigt, false = App schließen. */
   window.digipaBack = () => {
@@ -989,12 +1012,13 @@
 
   (async function init() {
     if (!window.crypto || !crypto.subtle || typeof DecompressionStream === "undefined") {
-      app.innerHTML = `<section class="panel"><div class="notice error">${icon("alert")}<p>Dieser Browser ist zu alt für DigiPA Scan. Bitte das Handy aktualisieren (Android: Chrome, iPhone: iOS 16.4 oder neuer).</p></div></section>`;
+      app.innerHTML = `<section class="panel"><div class="notice error">${icon("alert")}<p>Dieser Browser ist zu alt für DigiScan. Bitte das Handy aktualisieren (Android: Chrome, iPhone: iOS 16.4 oder neuer).</p></div></section>`;
       return;
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     state.kopplung = await DB.get("kopplung") || null;
     state.von = await DB.get("von") || "";
+    state.ziel = (await DB.get("ziel")) === "fahrzeug" ? "fahrzeug" : "person";
     viewHome();
   })();
 

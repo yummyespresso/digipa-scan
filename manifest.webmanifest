@@ -1,7 +1,7 @@
 {
-  "name": "DigiPA Scan",
-  "short_name": "DigiPA Scan",
-  "description": "Dokumente scannen und verschlüsselt an die Digitale Personalakte DigiPA übergeben.",
+  "name": "DigiScan",
+  "short_name": "DigiScan",
+  "description": "Dokumente scannen und verschlüsselt an DigiPA (Personalakte) und DigiFleet (Fahrzeuge) übergeben.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

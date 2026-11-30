@@ -180,3 +180,9 @@ body.nl-badge .sticky-actions { padding-bottom: calc(env(safe-area-inset-bottom)
 body.nl-badge .live-bar { padding-bottom: calc(env(safe-area-inset-bottom) + 18px + 72px); }
 body.nl-badge .toasts { bottom: calc(env(safe-area-inset-bottom) + 5.5rem + 72px); }
 body.nl-badge.live-mode main { padding-bottom: 0; }
+
+/* Umschalter Mitarbeiter / Fahrzeug */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--divider); border-radius: var(--radius); overflow: hidden; margin: .25rem 0 .75rem; }
+.seg button { font: inherit; font-weight: 700; min-height: 48px; border: 0; background: var(--surface); color: var(--text); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--divider); }
+.seg button[aria-selected=true] { background: #FFCC00; color: #000; }
